@@ -6,7 +6,6 @@ services:
     environment:
       APCA_API_KEY_ID: "${APCA_API_KEY_ID:-}"
       APCA_API_SECRET_KEY: "${APCA_API_SECRET_KEY:-}"
-      QUOTE_US_SYMBOLS: "${QUOTE_US_SYMBOLS:-SOXX,QQQ}"
       HTTPS_PROXY: "${HTTPS_PROXY:-}"
       HTTP_PROXY: "${HTTP_PROXY:-}"
       NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1}"

@@ -45,9 +45,10 @@ docker compose up -d --pull never
 ### 报价表
 
 - 默认通过 NAS 服务请求 Coinbase 的 BTCUSD / ETHUSD 最新成交，前台窗口每 12 秒刷新；涨跌按滚动 24 小时。这是最新成交轮询，不是逐笔流。
-- 美股若要显示报价，在 NAS 项目目录的私有 `.env` 里设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`（或直接设置 `watchboard` 容器环境变量），可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。
+- 美股若要显示报价，在 NAS 项目目录的私有 `.env` 里设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`（或直接设置 `watchboard` 容器环境变量）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。
 - 币价显示「暂不可用」表示后端没拿到有效报价，不能仅凭页面判断是 DNS、连接超时还是上游 HTTP 错误。有已知可用的出站代理时，可在私有 `.env` 设置 `HTTPS_PROXY`（容器可达的地址，不能用容器自身的 `127.0.0.1` 指代 NAS）。Cloudflare Tunnel 不代理容器发往行情源的请求。如果腾讯行情需要保持直连，可将 `qt.gtimg.cn` 加入 `NO_PROXY`，同时保留 `localhost,127.0.0.1`。
 - 沪深 A 股和场内 ETF 试用腾讯财经公开网页行情，约 30 秒读取一批；显示源时间、人民币现价和相对昨收的涨跌。它不是交易所直连、没有稳定性或实时性承诺，建议仅个人查看。场外基金净值不使用这个接口。
+- 观察列表最多 100 只，每批最多 20 只。美股股票和 ETF 不设代码白名单；Alpaca 每容器每分钟最多请求 120 次（缓存命中不计），公网使用建议先启用 Access。
 - 报价与 K 线来自不同数据源，可能不一致。报价接口失败时不会把旧报价标成实时。
 - `npm run build && npm start` 在本机启动包含报价接口的版本，默认端口 3082；Docker 容器仍然使用 80。
 

@@ -23,3 +23,14 @@ export function parseWatchlist(raw) {
     });
   } catch { return initial; }
 }
+
+export const MAX_WATCHLIST = 100;
+export const QUOTE_BATCH_SIZE = 20;
+export function quoteBatches(items) {
+  return Object.keys(markets).flatMap(market => {
+    const symbols = items.filter(x=>x.market===market).map(x=>x.symbol);
+    const batches = [];
+    for(let i=0;i<symbols.length;i+=QUOTE_BATCH_SIZE) batches.push(symbols.slice(i,i+QUOTE_BATCH_SIZE));
+    return batches;
+  });
+}

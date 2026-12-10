@@ -1,5 +1,6 @@
 import { normalize } from '../app/watchlist.mjs';
 const US = new Set(['NASDAQ','NYSE','AMEX','NYSEARCA','CBOE','BATS']);
+const US_TICKER = /^[A-Z][A-Z0-9]{0,14}(?:[.-][A-Z0-9]{1,6})?$/;
 const canonical = value => normalize(value);
 const num = value => value == null || value === '' ? NaN : Number(value);
 export function quote(price, prev, date, source, basis, currency = 'USD') {
@@ -22,7 +23,13 @@ export function parseTencent(body, pairs) {
   return data;
 }
 export function makeQuoteService({http=fetch,env=process.env,clock=Date.now}={}) {
-  const cache = new Map(), pending = new Map(), allowed = new Set((env.QUOTE_US_SYMBOLS||'SOXX,QQQ').split(',').map(s=>s.trim().toUpperCase()));
+  const cache = new Map(), pending = new Map(), alpacaCalls = [];
+  function useAlpacaQuota() {
+    const now = clock();
+    while(alpacaCalls.length && now-alpacaCalls[0]>=60_000) alpacaCalls.shift();
+    if(alpacaCalls.length>=120) throw Error('alpaca_rate_limited');
+    alpacaCalls.push(now);
+  }
   const get = async (url,headers) => {
     const r = await http(url,{headers,signal:AbortSignal.timeout(9000),redirect:'error'});
     if (!r.ok) throw Error('provider');
@@ -60,8 +67,8 @@ export function makeQuoteService({http=fetch,env=process.env,clock=Date.now}={})
       } else if((ex==='SSE'||ex==='SZSE') && /^\d{6}$/.test(ticker)) {
         china.push([s,(ex==='SSE'?'sh':'sz')+ticker]);
       } else if(US.has(ex)) {
-        if(!env.APCA_API_KEY_ID || !env.APCA_API_SECRET_KEY) result[s]={status:'not_configured',source:'Alpaca IEX'};
-        else if(!allowed.has(ticker)) result[s]={status:'not_enabled',source:'Alpaca IEX'};
+        if(!US_TICKER.test(ticker)) result[s]={status:'not_supported'};
+        else if(!env.APCA_API_KEY_ID || !env.APCA_API_SECRET_KEY) result[s]={status:'not_configured',source:'Alpaca IEX'};
         else stocks.push([s,ticker]);
       } else result[s]={status:'not_supported'};
     }
@@ -82,12 +89,18 @@ export function makeQuoteService({http=fetch,env=process.env,clock=Date.now}={})
       const ticks=[...new Set(stocks.map(([,ticker])=>ticker))].sort().join(',');
       const url='https://data.alpaca.markets/v2/stocks/snapshots?'+new URLSearchParams({symbols:ticks,feed:'iex'});
       try {
-        const snapshots=await cached(url,14000,()=>get(url,{'APCA-API-KEY-ID':env.APCA_API_KEY_ID,'APCA-API-SECRET-KEY':env.APCA_API_SECRET_KEY}));
+        const snapshots=await cached(url,14000,()=>{
+          useAlpacaQuota();
+          return get(url,{'APCA-API-KEY-ID':env.APCA_API_KEY_ID,'APCA-API-SECRET-KEY':env.APCA_API_SECRET_KEY});
+        });
         for(const [s,t] of stocks) {
           const row=snapshots[t];
           result[s]=quote(row?.latestTrade?.p,row?.prevDailyBar?.c,row?.latestTrade?.t,'Alpaca IEX','上一交易日收盘');
         }
-      } catch { for(const [s] of stocks) result[s]={status:'unavailable',source:'Alpaca IEX'}; }
+      } catch (err) {
+        const status=err?.message==='alpaca_rate_limited'?'rate_limited':'unavailable';
+        for(const [s] of stocks) result[s]={status,source:'Alpaca IEX'};
+      }
     })());
     await Promise.all(jobs);
     return result;
