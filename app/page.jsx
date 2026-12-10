@@ -12,7 +12,7 @@ const signed = (n, suffix='', format=fmt) => n == null ? '—' : (n>0?'+':'') + 
 const statusText = {not_configured:'待配置',not_enabled:'未启用',not_supported:'未接源',unavailable:'暂不可用'};
 
 function QuoteCells({ quote, failed, loading }) {
-  if(!quote || quote.status!=='ok') {
+  if(failed || !quote || quote.status!=='ok') {
     const label=failed?'报价离线':quote ? statusText[quote.status] : loading?'读取中':'未接源';
     return <><span className="quote-muted" title={quote?.source}>{label}</span><span className="quote-muted">—</span><span className="quote-muted">—</span></>;
   }
@@ -56,29 +56,37 @@ export default function Page() {
   const [chartOpen, setChartOpen] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [quotes, setQuotes] = useState({});
-  const [quoteFailed, setQuoteFailed] = useState(false);
-  const symbols=state.items.slice(0,20).map(x=>x.symbol).join(',');
+  const [groupErrors, setGroupErrors] = useState({});
+  const quoteSymbols = JSON.stringify(Object.keys(markets).map(market=>[
+    market,state.items.filter(x=>x.market===market).slice(0,20).map(x=>x.symbol),
+  ]));
   useEffect(()=>{
-    if(!symbols)return;
-    let stopped=false, busy=false;
+    const groups = JSON.parse(quoteSymbols).filter(([,symbols])=>symbols.length);
+    if(!groups.length)return;
+    let stopped=false;
     const controller=new AbortController();
-    async function refresh(){
-      if(busy || document.hidden)return;
-      busy=true;
+    const busy=new Set();
+    async function refresh(market,symbols){
+      if(busy.has(market) || document.hidden)return;
+      busy.add(market);
       try {
-        const url='/api/quotes?'+new URLSearchParams({symbols});
+        const url='/api/quotes?'+new URLSearchParams({symbols:symbols.join(',')});
         const res=await fetch(url,{signal:controller.signal,cache:'no-store'});
         if(!res.ok) throw Error('quote');
         const data=await res.json();
-        if(!stopped){setQuotes(data);setQuoteFailed(false);}
-      } catch {if(!stopped){setQuotes({});setQuoteFailed(true);}}
-      finally {busy=false;}
+        if(!stopped){
+          setQuotes(prev=>({...prev,...Object.fromEntries(symbols.map(s=>[s,data[s]]))}));
+          setGroupErrors(prev=>({...prev,[market]:false}));
+        }
+      } catch {if(!stopped)setGroupErrors(prev=>({...prev,[market]:true}));}
+      finally {busy.delete(market);}
     }
-    refresh();
-    const timer=setInterval(refresh,12000);
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{stopped=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[symbols]);
+    function refreshAll(){for(const [market,symbols] of groups)void refresh(market,symbols);}
+    refreshAll();
+    const timer=setInterval(refreshAll,12000);
+    document.addEventListener('visibilitychange',refreshAll);
+    return ()=>{stopped=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refreshAll);};
+  },[quoteSymbols]);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const ready = useRef(false);
@@ -115,7 +123,7 @@ export default function Page() {
     save(items, state.active===symbol ? items[0]?.symbol : state.active);
   }
   const active = state.items.find(x=>x.symbol===state.active);
-  const selectedQuote=active&&quotes[active.symbol];
+  const selectedQuote=active&&!groupErrors[active.market]&&quotes[active.symbol];
   return <main className="shell">
     <header className="top"><div><div className="eyebrow"><i/> MARKET WATCHBOARD</div><h1>跨市场自选</h1></div><span className="badge">自选仅保存在此浏览器</span></header>
     <div className="grid">
@@ -134,7 +142,7 @@ export default function Page() {
           <div id={'group-'+id} hidden={!!collapsed[id]}>
           {state.items.filter(x=>x.market===id).map(x=><div key={x.symbol} className={'symbol-row quote-grid'+(x.symbol===state.active?' selected':'')}>
             <button className="symbol" title={x.name} aria-label={'查看 '+x.name+' '+x.symbol} aria-pressed={x.symbol===state.active} onClick={()=>{save(state.items,x.symbol);setChartOpen(true);}}><strong>{x.symbol.split(':')[1]}</strong></button>
-            <QuoteCells quote={quotes[x.symbol]} failed={quoteFailed} loading={symbols.split(',').includes(x.symbol)}/>
+            <QuoteCells quote={quotes[x.symbol]} failed={!!groupErrors[id]} loading={true}/>
             <button className="remove" aria-label={'移除 '+x.symbol} onClick={()=>remove(x.symbol)}>×</button>
           </div>)}
           {!state.items.some(x=>x.market===id) && <p className="empty-group">还没有标的</p>}

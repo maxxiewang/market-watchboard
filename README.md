@@ -49,3 +49,12 @@ docker compose up -d --pull never
 - 沪深 A 股和场内 ETF 试用腾讯财经公开网页行情，约 30 秒读取一批；显示源时间、人民币现价和相对昨收的涨跌。它不是交易所直连、没有稳定性或实时性承诺，建议仅个人查看。场外基金净值不使用这个接口。
 - 报价与 K 线来自不同数据源，可能不一致。报价接口失败时不会把旧报价标成实时。
 - `npm run build && npm start` 在本机启动包含报价接口的版本，默认端口 3082；Docker 容器仍然使用 80。
+
+## 仅本人从外网访问（公有代码，私有服务）
+
+1. 在 Cloudflare Zero Trust 创建 **Self-hosted** Access 应用，只匹配看板的确切主机名，路径留空（保护整站及 API）。Allow 规则只填自己的邮箱，可用邮箱一次性验证码。不要加 Everyone、Bypass 或通配其他主机名。先在无痕窗口确认未登录时只显示 Cloudflare 登录页。
+2. 在 NAS 的 Docker 网络页面找到现有 cloudflared 所连接的网络名称。用本库的 **compose.private.yaml 替换看板项目的 Compose**（不要作为覆盖文件与原来的端口映射合并）。在项目目录的 .env 填 CLOUDFLARED_NETWORK=实际网络名称。这个配置在现有网络中添加看板，不创建新 Tunnel，也不会向 NAS 映射端口。
+3. 只更新看板 hostname 的 Tunnel 路由，Service URL 填 http://market-watchboard-private:80。在该路由的 Access 设置启用 Protect with Access，填 team name 和该 Access 应用的 AUD 标签，由 cloudflared 在回源前再校验 JWT。不要改 NAS 管理或日历路由，不开放路由器端口。
+4. 验收：无痕未登录打开看板主页和 /api/quotes 都应要求登录；自己的邮箱登录后两者正常；旧 NAS 局域网映射端口不再提供看板。看板容器仍监听容器自身的 80。原 NAS 上其他服务的端口不应变动。
+
+不能立即配置 Access 时，先删除看板的 Published application route（只操作看板，不操作其他路由），需要时再加回。私有部署没有浏览器直接访问 NAS IP 的入口，这是预期行为。配置报价密钥时仅保存在 NAS 的私有环境变量里，勿提交 Git。参考：[自托管应用](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [回源 Access 校验](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/#access).

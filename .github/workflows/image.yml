@@ -31,6 +31,7 @@ jobs:
         run: |
           set -eu
           docker compose config --quiet
+          CLOUDFLARED_NETWORK=ci-placeholder docker compose -f compose.private.yaml config --quiet
           docker compose up -d --wait --wait-timeout 45
           trap 'docker compose down' EXIT
           curl --fail --silent --show-error http://127.0.0.1:3082/ -o /tmp/watchboard.html
@@ -49,6 +50,7 @@ jobs:
           path: |
             market-watchboard-linux-amd64.tar.gz
             compose.yaml
+            compose.private.yaml
           if-no-files-found: error
       - name: Publish checked image to GHCR
         env:

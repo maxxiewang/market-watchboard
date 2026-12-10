@@ -1,0 +1,13 @@
+# Only use with an exact-host Cloudflare Access application; see README.
+services:
+  watchboard:
+    image: ghcr.io/maxxiewang/market-watchboard:latest
+    restart: unless-stopped
+    networks:
+      tunnel:
+        aliases:
+          - market-watchboard-private
+networks:
+  tunnel:
+    external: true
+    name: ${CLOUDFLARED_NETWORK:?Set the existing Cloudflare Tunnel Docker network}
