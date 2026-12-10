@@ -4,6 +4,25 @@ import { useEffect, useRef, useState } from 'react';
 import { initial, markets, normalize, parseWatchlist } from './watchlist.mjs';
 const key = 'market-watchboard.v1';
 const ranges = [['日线','D'],['周线','W'],['月线','M']];
+const fmt = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+const mood = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const signed = (n, suffix='') => n == null ? '—' : (n>0?'+':'') + fmt.format(n) + suffix;
+const statusText = {not_configured:'待配置',not_enabled:'未启用',not_supported:'未接源',unavailable:'暂不可用'};
+
+function QuoteCells({ quote, failed, loading }) {
+  if(!quote || quote.status!=='ok') {
+    const label=failed?'报价离线':quote ? statusText[quote.status] : loading?'读取中':'未接源';
+    return <><span className="quote-muted" title={quote?.source}>{label}</span><span className="quote-muted">—</span><span className="quote-muted">—</span></>;
+  }
+  const age = Date.now() - Date.parse(quote.at);
+  const detail = quote.source+' · '+clock.format(new Date(quote.at))+' 北京时间';
+  return <>
+    <span className="quote-price" title={detail}>{fmt.format(quote.price)}{age>300000 && <sup className="old" aria-label="近五分钟无新成交">○</sup>}</span>
+    <span className={mood(quote.change)} title={quote.basis}>{signed(quote.change)}</span>
+    <span className={mood(quote.pct)} title={quote.basis}>{signed(quote.pct,'%')}</span>
+  </>;
+}
 
 function Chart({ symbol, interval }) {
   const host = useRef(null);
@@ -32,6 +51,32 @@ function Chart({ symbol, interval }) {
 export default function Page() {
   const [state, setState] = useState({items:initial, active:initial[0].symbol});
   const [interval, setInterval] = useState('D');
+  const [chartOpen, setChartOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState({});
+  const [quotes, setQuotes] = useState({});
+  const [quoteFailed, setQuoteFailed] = useState(false);
+  const symbols=state.items.slice(0,20).map(x=>x.symbol).join(',');
+  useEffect(()=>{
+    if(!symbols)return;
+    let stopped=false, busy=false;
+    const controller=new AbortController();
+    async function refresh(){
+      if(busy || document.hidden)return;
+      busy=true;
+      try {
+        const url='/api/quotes?'+new URLSearchParams({symbols});
+        const res=await fetch(url,{signal:controller.signal,cache:'no-store'});
+        if(!res.ok) throw Error('quote');
+        const data=await res.json();
+        if(!stopped){setQuotes(data);setQuoteFailed(false);}
+      } catch {if(!stopped){setQuotes({});setQuoteFailed(true);}}
+      finally {busy=false;}
+    }
+    refresh();
+    const timer=setInterval(refresh,12000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{stopped=true;controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[symbols]);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
   const ready = useRef(false);
@@ -56,6 +101,7 @@ export default function Page() {
     const symbol = normalize(data.get('symbol'));
     const market = data.get('market');
     if (!symbol || !Object.hasOwn(markets, market)) return setError('请输入 TradingView 的代码，例如 NASDAQ:SOXX。');
+    if (state.items.length>=20) return setError('自选最多 20 只。');
     if (state.items.some(x => x.symbol===symbol)) return setError('这个标的已在自选里。');
     const name = String(data.get('label') || '').trim() || symbol.split(':')[1];
     save([...state.items,{symbol, name, market}],symbol);
@@ -67,6 +113,7 @@ export default function Page() {
     save(items, state.active===symbol ? items[0]?.symbol : state.active);
   }
   const active = state.items.find(x=>x.symbol===state.active);
+  const selectedQuote=active&&quotes[active.symbol];
   return <main className="shell">
     <header className="top"><div><div className="eyebrow"><i/> MARKET WATCHBOARD</div><h1>跨市场自选</h1></div><span className="badge">自选仅保存在此浏览器</span></header>
     <div className="grid">
@@ -79,22 +126,30 @@ export default function Page() {
           {error && <p role="alert" className="error">{error}</p>}
           <button type="submit" className="save">加入自选</button>
         </form>}
+        <div className="quote-head quote-grid" aria-hidden="true"><span>代码</span><span>最新价</span><span>涨跌额</span><span>涨跌幅</span><span /></div>
         {Object.entries(markets).map(([id,label])=><section key={id} className="group">
-          <h3>{label}</h3>
-          {state.items.filter(x=>x.market===id).map(x=><div key={x.symbol} className={'symbol-row'+(x.symbol===state.active?' selected':'')}>
-            <button className="symbol" aria-pressed={x.symbol===state.active} onClick={()=>save(state.items,x.symbol)}><strong>{x.symbol.split(':')[1]}</strong><span>{x.name}</span></button>
+          <h3><button className="group-toggle" aria-expanded={!collapsed[id]} aria-controls={'group-'+id} onClick={()=>setCollapsed({...collapsed,[id]:!collapsed[id]})}>{collapsed[id]?'▸':'▾'} {label}</button></h3>
+          <div id={'group-'+id} hidden={!!collapsed[id]}>
+          {state.items.filter(x=>x.market===id).map(x=><div key={x.symbol} className={'symbol-row quote-grid'+(x.symbol===state.active?' selected':'')}>
+            <button className="symbol" title={x.name} aria-label={'查看 '+x.name+' '+x.symbol} aria-pressed={x.symbol===state.active} onClick={()=>{save(state.items,x.symbol);setChartOpen(true);}}><strong>{x.symbol.split(':')[1]}</strong></button>
+            <QuoteCells quote={quotes[x.symbol]} failed={quoteFailed} loading={symbols.split(',').includes(x.symbol)}/>
             <button className="remove" aria-label={'移除 '+x.symbol} onClick={()=>remove(x.symbol)}>×</button>
           </div>)}
           {!state.items.some(x=>x.market===id) && <p className="empty-group">还没有标的</p>}
+          </div>
         </section>)}
+        <p className="quote-note">○ 表示近五分钟无新成交，可能已休市。加密涨跌按 24 小时，美股按前收盘。</p>
       </aside>
       <section className="panel detail">
         {active ? <>
-          <div className="detail-head"><div><div className="market-name">{markets[active.market]}</div><h2>{active.name}</h2><div className="code">{active.symbol}</div></div>
-            <div className="controls"><div className="ranges" aria-label="K 线周期">{ranges.map(([label,id])=><button key={id} aria-pressed={interval===id} onClick={()=>setInterval(id)}>{label}</button>)}</div>
+          <div className="detail-head"><div><div className="market-name">{markets[active.market]}</div><h2>{active.name}</h2><div className="code">{active.symbol}</div>
+            {selectedQuote?.status==='ok' && <div className="quote-meta">{selectedQuote.source} · 最近成交 {clock.format(new Date(selectedQuote.at))} 北京时间</div>}</div>
+            <div className="controls"><div className="ranges" aria-label="K 线周期">{ranges.map(([label,id])=><button key={id} aria-pressed={interval===id} onClick={()=>{setInterval(id);setChartOpen(true);}}>{label}</button>)}</div>
             <a href={'https://www.tradingview.com/chart/?symbol='+encodeURIComponent(active.symbol)} target="_blank" rel="noopener noreferrer">在 TradingView 打开 ↗</a></div>
           </div>
-          <Chart key={active.symbol+interval} symbol={active.symbol} interval={interval}/>
+          {chartOpen
+            ? <Chart key={active.symbol+interval} symbol={active.symbol} interval={interval}/>
+            : <div className="chart-empty"><p>报价不会等图表加载。</p><button className="add" onClick={()=>setChartOpen(true)}>加载图表</button></div>}
           <footer>行情与图表由 <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a> 提供。可用范围和延迟依交易所而异。</footer>
         </> : <p className="empty">添加一个标的，开始看图。</p>}
       </section>

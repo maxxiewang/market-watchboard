@@ -22,8 +22,8 @@ npm run dev
 GitHub Actions 会构建并验证 `linux/amd64` 容器，再发布到 GHCR。
 
 1. 在 NAS 项目目录放入仓库里的 `compose.yaml`，从绿联 Docker「项目」导入。
-2. 默认映射 NAS 端口 `3081` 到容器 `80`。如果已占用，在同目录建 `.env`，写入 `WATCHBOARD_PORT=3082`（或其他可用端口）。
-3. 启动后打开 `http://NAS内网IP:3081`。不要为只在家访问的项目添加路由器端口转发。
+2. 默认映射 NAS 端口 `3082` 到容器 `80`。如果已占用，在同目录建 `.env`，写入 `WATCHBOARD_PORT=3083`（或其他可用端口）。
+3. 启动后打开 `http://NAS内网IP:3082`。不要为只在家访问的项目添加路由器端口转发。
 
 通过 SSH 也可执行：
 
@@ -41,3 +41,10 @@ docker compose up -d --pull never
 ```
 
 不需要数据库或 NAS 数据卷。自选存在浏览器，同一个地址和端口更新容器时会保留，改域名或端口则会分开。
+
+### 报价表
+
+- 默认通过 NAS 服务请求 Coinbase 的 BTCUSD / ETHUSD 最新成交，前台窗口每 12 秒刷新；涨跌按滚动 24 小时。这是最新成交轮询，不是逐笔流。
+- 美股若要显示报价，给 Compose 的 `watchboard` 服务设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`，可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。A 股暂未接报价源，右侧仍可加载 TradingView 图表。
+- 报价与 K 线来自不同数据源，可能不一致。报价接口失败时不会把旧报价标成实时。
+- `npm run build && npm start` 在本机启动包含报价接口的版本，默认端口 3082；Docker 容器仍然使用 80。

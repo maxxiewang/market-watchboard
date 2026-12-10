@@ -33,11 +33,13 @@ jobs:
           docker compose config --quiet
           docker compose up -d --wait --wait-timeout 45
           trap 'docker compose down' EXIT
-          curl --fail --silent --show-error http://127.0.0.1:3081/ -o /tmp/watchboard.html
+          curl --fail --silent --show-error http://127.0.0.1:3082/ -o /tmp/watchboard.html
           grep -q '跨市场自选' /tmp/watchboard.html
+          grep -q '最新价' /tmp/watchboard.html
+          curl --fail --silent --show-error 'http://127.0.0.1:3082/api/quotes?symbols=SSE%3A510300' | grep -q '"not_supported"'
           asset=$(grep -oE '/_next/static/[^" ]+\.css' /tmp/watchboard.html | head -1)
           test -n "$asset"
-          curl --fail --silent --show-error "http://127.0.0.1:3081$asset" -o /dev/null
+          curl --fail --silent --show-error "http://127.0.0.1:3082$asset" -o /dev/null
       - name: Export image for offline NAS import
         run: docker save "$IMAGE:latest" | gzip -1 > market-watchboard-linux-amd64.tar.gz
       - name: Upload NAS bundle
