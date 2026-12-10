@@ -11,7 +11,7 @@ export function quote(price, prev, date, source, basis, currency = 'USD') {
 export function makeQuoteService({http=fetch,env=process.env,clock=Date.now}={}) {
   const cache = new Map(), pending = new Map(), allowed = new Set((env.QUOTE_US_SYMBOLS||'SOXX,QQQ').split(',').map(s=>s.trim().toUpperCase()));
   const get = async (url,headers) => {
-    const r = await http(url,{headers,signal:AbortSignal.timeout(4500),redirect:'error'});
+    const r = await http(url,{headers,signal:AbortSignal.timeout(9000),redirect:'error'});
     if (!r.ok) throw Error('provider');
     return r.json();
   };
