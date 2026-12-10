@@ -14,7 +14,7 @@ npm run dev
 打开 http://localhost:3000 。`npm test` 测试自选数据逻辑；`npm run build` 生成可静态托管的 `out/`。
 
 - 添加标的时填 TradingView 的完整代码，例如 `NASDAQ:SOXX` 或 `COINBASE:BTCUSD`。
-- 自选和上次选择只保存在当前浏览器，不上传，无后端、无 API 密钥。加载图表需要能访问 TradingView。
+- 自选和上次选择只保存在当前浏览器。Docker 版通过后端提供价格；页面图表需要能访问 TradingView。
 - 小部件不保证所有标的都可嵌入，行情可能延迟。右上角有跳转至 TradingView 的链接。不接券商、不下单，也不显示场外基金的日净值。
 
 ## 绿联 NAS / Docker Compose
@@ -45,7 +45,8 @@ docker compose up -d --pull never
 ### 报价表
 
 - 默认通过 NAS 服务请求 Coinbase 的 BTCUSD / ETHUSD 最新成交，前台窗口每 12 秒刷新；涨跌按滚动 24 小时。这是最新成交轮询，不是逐笔流。
-- 美股若要显示报价，给 Compose 的 `watchboard` 服务设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`，可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。
+- 美股若要显示报价，在 NAS 项目目录的私有 `.env` 里设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`（或直接设置 `watchboard` 容器环境变量），可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。
+- 币价显示「暂不可用」表示后端没拿到有效报价，不能仅凭页面判断是 DNS、连接超时还是上游 HTTP 错误。有已知可用的出站代理时，可在私有 `.env` 设置 `HTTPS_PROXY`（容器可达的地址，不能用容器自身的 `127.0.0.1` 指代 NAS）。Cloudflare Tunnel 不代理容器发往行情源的请求。如果腾讯行情需要保持直连，可将 `qt.gtimg.cn` 加入 `NO_PROXY`，同时保留 `localhost,127.0.0.1`。
 - 沪深 A 股和场内 ETF 试用腾讯财经公开网页行情，约 30 秒读取一批；显示源时间、人民币现价和相对昨收的涨跌。它不是交易所直连、没有稳定性或实时性承诺，建议仅个人查看。场外基金净值不使用这个接口。
 - 报价与 K 线来自不同数据源，可能不一致。报价接口失败时不会把旧报价标成实时。
 - `npm run build && npm start` 在本机启动包含报价接口的版本，默认端口 3082；Docker 容器仍然使用 80。

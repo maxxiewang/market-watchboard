@@ -2,5 +2,12 @@ services:
   watchboard:
     image: ${WATCHBOARD_IMAGE:-ghcr.io/maxxiewang/market-watchboard:latest}
     restart: unless-stopped
+    environment:
+      APCA_API_KEY_ID: "${APCA_API_KEY_ID:-}"
+      APCA_API_SECRET_KEY: "${APCA_API_SECRET_KEY:-}"
+      QUOTE_US_SYMBOLS: "${QUOTE_US_SYMBOLS:-SOXX,QQQ}"
+      HTTPS_PROXY: "${HTTPS_PROXY:-}"
+      HTTP_PROXY: "${HTTP_PROXY:-}"
+      NO_PROXY: "${NO_PROXY:-localhost,127.0.0.1}"
     ports:
       - "${BIND_ADDRESS:-0.0.0.0}:${WATCHBOARD_PORT:-3082}:80"
