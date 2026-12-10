@@ -36,7 +36,7 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:3082/ -o /tmp/watchboard.html
           grep -q '跨市场自选' /tmp/watchboard.html
           grep -q '最新价' /tmp/watchboard.html
-          curl --fail --silent --show-error 'http://127.0.0.1:3082/api/quotes?symbols=SSE%3A510300' | grep -q '"not_supported"'
+          curl --fail --silent --show-error 'http://127.0.0.1:3082/api/quotes?symbols=LSE%3AVOD' | grep -q '"not_supported"'
           asset=$(grep -oE '/_next/static/[^" ]+\.css' /tmp/watchboard.html | head -1)
           test -n "$asset"
           curl --fail --silent --show-error "http://127.0.0.1:3082$asset" -o /dev/null
@@ -56,5 +56,12 @@ jobs:
         run: |
           set -eu
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker push "$IMAGE:latest"
+          push_with_retry() {
+            for attempt in 1 2 3; do
+              if docker push "$1"; then return 0; fi
+              if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 8))"; fi
+            done
+            return 1
+          }
+          push_with_retry "$IMAGE:sha-$GITHUB_SHA"
+          push_with_retry "$IMAGE:latest"

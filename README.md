@@ -45,6 +45,7 @@ docker compose up -d --pull never
 ### 报价表
 
 - 默认通过 NAS 服务请求 Coinbase 的 BTCUSD / ETHUSD 最新成交，前台窗口每 12 秒刷新；涨跌按滚动 24 小时。这是最新成交轮询，不是逐笔流。
-- 美股若要显示报价，给 Compose 的 `watchboard` 服务设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`，可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。A 股暂未接报价源，右侧仍可加载 TradingView 图表。
+- 美股若要显示报价，给 Compose 的 `watchboard` 服务设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`，可选 `QUOTE_US_SYMBOLS`（逗号分隔，默认 `SOXX,QQQ`）。只用 Alpaca IEX，非全市场行情；不要把密钥提交到 Git，公网使用建议先设置 Cloudflare Access。
+- 沪深 A 股和场内 ETF 试用腾讯财经公开网页行情，约 30 秒读取一批；显示源时间、人民币现价和相对昨收的涨跌。它不是交易所直连、没有稳定性或实时性承诺，建议仅个人查看。场外基金净值不使用这个接口。
 - 报价与 K 线来自不同数据源，可能不一致。报价接口失败时不会把旧报价标成实时。
 - `npm run build && npm start` 在本机启动包含报价接口的版本，默认端口 3082；Docker 容器仍然使用 80。

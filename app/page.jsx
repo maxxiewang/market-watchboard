@@ -5,9 +5,10 @@ import { initial, markets, normalize, parseWatchlist } from './watchlist.mjs';
 const key = 'market-watchboard.v1';
 const ranges = [['日线','D'],['周线','W'],['月线','M']];
 const fmt = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cnyFmt = new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:3});
 const clock = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
 const mood = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
-const signed = (n, suffix='') => n == null ? '—' : (n>0?'+':'') + fmt.format(n) + suffix;
+const signed = (n, suffix='', format=fmt) => n == null ? '—' : (n>0?'+':'') + format.format(n) + suffix;
 const statusText = {not_configured:'待配置',not_enabled:'未启用',not_supported:'未接源',unavailable:'暂不可用'};
 
 function QuoteCells({ quote, failed, loading }) {
@@ -15,11 +16,12 @@ function QuoteCells({ quote, failed, loading }) {
     const label=failed?'报价离线':quote ? statusText[quote.status] : loading?'读取中':'未接源';
     return <><span className="quote-muted" title={quote?.source}>{label}</span><span className="quote-muted">—</span><span className="quote-muted">—</span></>;
   }
+  const decimals = quote.currency==='CNY' ? cnyFmt : fmt;
   const age = Date.now() - Date.parse(quote.at);
   const detail = quote.source+' · '+clock.format(new Date(quote.at))+' 北京时间';
   return <>
-    <span className="quote-price" title={detail}>{fmt.format(quote.price)}{age>300000 && <sup className="old" aria-label="近五分钟无新成交">○</sup>}</span>
-    <span className={mood(quote.change)} title={quote.basis}>{signed(quote.change)}</span>
+    <span className="quote-price" title={detail}>{decimals.format(quote.price)}{age>300000 && <sup className="old" aria-label="报价时间距现在超过五分钟">○</sup>}</span>
+    <span className={mood(quote.change)} title={quote.basis}>{signed(quote.change,'',decimals)}</span>
     <span className={mood(quote.pct)} title={quote.basis}>{signed(quote.pct,'%')}</span>
   </>;
 }
@@ -138,12 +140,12 @@ export default function Page() {
           {!state.items.some(x=>x.market===id) && <p className="empty-group">还没有标的</p>}
           </div>
         </section>)}
-        <p className="quote-note">○ 表示近五分钟无新成交，可能已休市。加密涨跌按 24 小时，美股按前收盘。</p>
+        <p className="quote-note">○ 表示报价时间距现在超过五分钟，可能已休市。加密涨跌按 24 小时，美股按前收盘。</p>
       </aside>
       <section className="panel detail">
         {active ? <>
           <div className="detail-head"><div><div className="market-name">{markets[active.market]}</div><h2>{active.name}</h2><div className="code">{active.symbol}</div>
-            {selectedQuote?.status==='ok' && <div className="quote-meta">{selectedQuote.source} · 最近成交 {clock.format(new Date(selectedQuote.at))} 北京时间</div>}</div>
+            {selectedQuote?.status==='ok' && <div className="quote-meta">{selectedQuote.source} · 报价时间 {clock.format(new Date(selectedQuote.at))} 北京时间</div>}</div>
             <div className="controls"><div className="ranges" aria-label="K 线周期">{ranges.map(([label,id])=><button key={id} aria-pressed={interval===id} onClick={()=>{setInterval(id);setChartOpen(true);}}>{label}</button>)}</div>
             <a href={'https://www.tradingview.com/chart/?symbol='+encodeURIComponent(active.symbol)} target="_blank" rel="noopener noreferrer">在 TradingView 打开 ↗</a></div>
           </div>
