@@ -1,0 +1,6 @@
+services:
+  watchboard:
+    image: ${WATCHBOARD_IMAGE:-ghcr.io/maxxiewang/market-watchboard:latest}
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${WATCHBOARD_PORT:-3081}:80"
